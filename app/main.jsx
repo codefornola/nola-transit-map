@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
 import { BsInfoLg, BsFillCircleFill, BsFillCloudSlashFill, BsFillExclamationTriangleFill } from 'react-icons/bs'
 import L from 'leaflet';
-import "leaflet-rotatedmarker";
 import 'leaflet/dist/leaflet.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import NortaGeoJson from '../data/routes.json';
@@ -62,60 +61,72 @@ const ROUTE_INFO = VALID_ROUTES
 
 const VEHICLE_ICON_CACHE = {};
 
-function getVehicleIcon(routeId) {
-    // Match your existing route color & white-fallback logic
-    let color = ROUTE_INFO[routeId]?.color ?? '#000000';
-    if (color.toLowerCase() === '#ffffff') color = '#000000';
+function getVehicleIcon(routeId, heading = 0) {
+  let color = ROUTE_INFO[routeId]?.color ?? '#000000';
+  if (color.toLowerCase() === '#ffffff') color = '#000000';
 
-    if (!VEHICLE_ICON_CACHE[color]) {
-        const svg = `
-            <svg xmlns="http://w3.org" viewBox="0 0 100 100" width="${MARKER_ICON_SIZE}" height="${MARKER_ICON_SIZE}">
-                <circle cx="50" cy="50" r="48" fill="${color}" stroke="#ffffff" stroke-width="2" />
-                <path d="M50 18 L74 48 H60 V75 H40 V48 H26 Z" 
-                      fill="#ffffff" 
-                      stroke="#ffffff" 
-                      stroke-width="3" 
-                      stroke-linejoin="round" />
-            </svg>
-        `;
+  const rot = Number.isFinite(Number(heading)) ? Number(heading) : 0;
+  const label = String(routeId ?? '').slice(0, 4);
+  const fontSize = label.length >= 3 ? 23 : 28;
+  const size = 46;
 
-        VEHICLE_ICON_CACHE[color] = new L.divIcon({
-            html: svg,
-            className: 'leaflet-marker-icon',
-            iconSize: [MARKER_ICON_SIZE, MARKER_ICON_SIZE],
-            iconAnchor: [MARKER_ICON_SIZE / 2, MARKER_ICON_SIZE / 2],
-        });
-    }
+  const cacheKey = color + '_' + label + '_' + rot;
 
-    return VEHICLE_ICON_CACHE[color];
+  if (!VEHICLE_ICON_CACHE[cacheKey]) {
+    const ns = 'http://w3.org';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
+    svg.setAttribute('style', 'overflow: visible;');
+
+    // 1. Rotating teardrop group (white outer border + colored fill so it merges seamlessly)
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('transform', 'rotate(' + rot + ' 50 50)');
+
+    // Outer white border silhouette (circle + pointed beak)
+    const outerPin = document.createElementNS(ns, 'path');
+    outerPin.setAttribute('d', 'M 50 4 L 74 34 A 30 30 0 1 1 26 34 Z');
+    outerPin.setAttribute('fill', '#ffffff');
+    outerPin.setAttribute('stroke', '#ffffff');
+    outerPin.setAttribute('stroke-width', '2');
+    outerPin.setAttribute('stroke-linejoin', 'round');
+    g.appendChild(outerPin);
+
+    // Inner colored teardrop fill
+    const innerPin = document.createElementNS(ns, 'path');
+    innerPin.setAttribute('d', 'M 50 10 L 70 36 A 26 26 0 1 1 30 36 Z');
+    innerPin.setAttribute('fill', color);
+    innerPin.setAttribute('stroke', color);
+    innerPin.setAttribute('stroke-width', '1');
+    innerPin.setAttribute('stroke-linejoin', 'round');
+    g.appendChild(innerPin);
+
+    svg.appendChild(g);
+
+    // 2. Stationary upright route number text
+    const text = document.createElementNS(ns, 'text');
+    text.setAttribute('x', '50');
+    text.setAttribute('y', '51');
+    text.setAttribute('fill', '#ffffff');
+    text.setAttribute('font-family', 'sans-serif');
+    text.setAttribute('font-size', fontSize);
+    text.setAttribute('font-weight', '700');
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'central');
+    text.textContent = label;
+    svg.appendChild(text);
+
+    VEHICLE_ICON_CACHE[cacheKey] = new L.divIcon({
+      html: svg.outerHTML,
+      className: 'vehicle-chevron-icon',
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+    });
+  }
+
+  return VEHICLE_ICON_CACHE[cacheKey];
 }
-
-const RotatedMarker = forwardRef(({ children, ...props }, forwardRef) => {
-    const markerRef = useRef();
-
-    const { rotationAngle, rotationOrigin } = props;
-    useEffect(() => {
-        const marker = markerRef.current;
-        if (marker) {
-            marker.setRotationAngle(rotationAngle);
-            marker.setRotationOrigin(rotationOrigin);
-        }
-    }, [rotationAngle, rotationOrigin]);
-
-    return (
-        <Marker
-            ref={(ref) => {
-                markerRef.current = ref;
-                if (forwardRef) {
-                    forwardRef.current = ref;
-                }
-            }}
-            {...props}
-        >
-            {children}
-        </Marker>
-    );
-});
 
 /*
 These routes don't exist at NORTA.com
@@ -300,27 +311,15 @@ class App extends React.Component {
                 const coords = [v.lat, v.lon].map(parseFloat)
                 const rotAng = parseInt(v.hdg, 10)
                 const relTime = timestampDisplay(v.tmstmp)
-/*
-                const type = ROUTE_INFO[v.rt]?.type ?? 'error'
+
                 return (
-                    <div key={v.vid + '_container'}>
-                        <ArrowMarker key={v.vid + '_arrow'} position={coords} rotationAngle={rotAng} />
-                        <VehicleMarker key={v.vid} type={type} position={coords}>
-                            <Popup>
-                                {v.rt}{v.des ? ' - ' + v.des.replace('>>', 'to') : ''}
-                                <br/>
-                                {relTime}
-                            </Popup>
-                        </VehicleMarker>
-                    </div>
-                )
-*/
-                return <RotatedMarker key={v.vid} position={coords} icon={getVehicleIcon(v.rt)} rotationAngle={rotAng} rotationOrigin="center">
+                  <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}>
                     <Popup>
                         {v.rt}{v.des ? ' - ' + v.des : ''}
                         <br/>{relTime}
                     </Popup>
-                </RotatedMarker>
+                  </Marker>
+                );
             })
     }
 
