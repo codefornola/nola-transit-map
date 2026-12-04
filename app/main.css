@@ -221,3 +221,14 @@ button {
     width: 20px;
     height: 20px;
 }
+
+.leaflet-tile-pane {
+  filter: grayscale(50%);
+  -webkit-filter: grayscale(50%); /* for older browsers */
+}
+
+.vehicle-radar-icon {
+  background: transparent;
+  border: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
