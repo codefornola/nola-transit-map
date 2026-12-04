@@ -23,7 +23,6 @@ import streetcarIconSelect from '../img/icon_streetcar_fill_black.png'
 import ferryIcon from '../img/icon_mock_ferry.png'
 import errorIcon from '../img/icon_vehicle_error.png'
 import arrowIcon from '../img/icon_arrow_offset.png'
-import basicArrow from '../img/arrow.png'
 
 const VALID_ROUTES = NortaGeoJson
     .features
@@ -61,16 +60,35 @@ const ROUTE_INFO = VALID_ROUTES
         }
     }, {})
 
-const iconVehicle = new L.Icon({
-    iconUrl: basicArrow,
-    iconRetinaUrl: basicArrow,
-    iconAnchor: null,
-    shadowUrl: null,
-    shadowSize: null,
-    shadowAnchor: null,
-    iconSize: new L.Point(24, 24),
-    className: 'leaflet-marker-icon'
-});
+const VEHICLE_ICON_CACHE = {};
+
+function getVehicleIcon(routeId) {
+    // Match your existing route color & white-fallback logic
+    let color = ROUTE_INFO[routeId]?.color ?? '#000000';
+    if (color.toLowerCase() === '#ffffff') color = '#000000';
+
+    if (!VEHICLE_ICON_CACHE[color]) {
+        const svg = `
+            <svg xmlns="http://w3.org" viewBox="0 0 100 100" width="${MARKER_ICON_SIZE}" height="${MARKER_ICON_SIZE}">
+                <circle cx="50" cy="50" r="48" fill="${color}" stroke="#ffffff" stroke-width="2" />
+                <path d="M50 18 L74 48 H60 V75 H40 V48 H26 Z" 
+                      fill="#ffffff" 
+                      stroke="#ffffff" 
+                      stroke-width="3" 
+                      stroke-linejoin="round" />
+            </svg>
+        `;
+
+        VEHICLE_ICON_CACHE[color] = new L.divIcon({
+            html: svg,
+            className: 'leaflet-marker-icon',
+            iconSize: [MARKER_ICON_SIZE, MARKER_ICON_SIZE],
+            iconAnchor: [MARKER_ICON_SIZE / 2, MARKER_ICON_SIZE / 2],
+        });
+    }
+
+    return VEHICLE_ICON_CACHE[color];
+}
 
 const RotatedMarker = forwardRef(({ children, ...props }, forwardRef) => {
     const markerRef = useRef();
@@ -297,7 +315,7 @@ class App extends React.Component {
                     </div>
                 )
 */
-                return <RotatedMarker key={v.vid} position={coords} icon={iconVehicle} rotationAngle={rotAng} rotationOrigin="center">
+                return <RotatedMarker key={v.vid} position={coords} icon={getVehicleIcon(v.rt)} rotationAngle={rotAng} rotationOrigin="center">
                     <Popup>
                         {v.rt}{v.des ? ' - ' + v.des : ''}
                         <br/>{relTime}
