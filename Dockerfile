@@ -27,4 +27,4 @@ COPY --from=builder /app/public ./public
 
 EXPOSE 8080
 
-CMD ["./main"]
+CMD ["./main", "-record-dir", "/data/raw"]
