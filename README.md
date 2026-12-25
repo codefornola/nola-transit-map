@@ -59,7 +59,7 @@ make build && make run CLEVER_DEVICES_KEY=thekey CLEVER_DEVICES_IP=ipaddr
 Pass `-record-dir <dir>` to append every poll to hourly NDJSON files at `<dir>/YYYY/MM/DD/HH.ndjson` (UTC).
 Each line is either an `obs` (one vehicle reading, exactly as received, plus `source` and `fetched_at`) or a `poll`
 (whether a fetch from `rta` or `jp` succeeded, so outages are visible). Data is not deduplicated or cleaned.
-Recording is off unless the flag is set.
+Finished hours are gzipped to `HH.ndjson.gz`; the current hour's file is plain text. Recording is off unless the flag is set.
 
 ### To Refresh Route Data:
 When transit agencies modify their routes, you may need to refresh the route geometry data from the agency's [GTFS](https://en.wikipedia.org/wiki/GTFS) feed.

@@ -2,11 +2,15 @@ package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -50,7 +54,9 @@ type recordBatch struct {
 //
 //	<dir>/YYYY/MM/DD/HH.ndjson   (UTC, hour of fetched_at)
 //
-// Nothing is deduplicated or cleaned: that is left to later processing.
+// Once an hour is over its file is gzipped to HH.ndjson.gz (the current hour's
+// file stays uncompressed). Nothing is deduplicated or cleaned: that is left to
+// later processing.
 // A nil *Recorder is valid and records nothing.
 type Recorder struct {
 	dir     string
@@ -120,6 +126,7 @@ func (r *Recorder) Close() {
 
 func (r *Recorder) run() {
 	defer close(r.done)
+	r.compressFinished()
 	for b := range r.queue {
 		if err := r.write(b); err != nil {
 			log.Println("ERROR: recorder write:", err)
@@ -147,7 +154,13 @@ func (r *Recorder) rotate(hour time.Time) error {
 	if r.file != nil && r.hour.Equal(hour) {
 		return nil
 	}
+	prev := r.path()
 	r.closeFile()
+	if prev != "" {
+		if err := gzipFile(prev); err != nil {
+			log.Println("ERROR: recorder compress:", err)
+		}
+	}
 	path := filepath.Join(r.dir, hour.Format("2006/01/02"), fmt.Sprintf("%02d.ndjson", hour.Hour()))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -158,6 +171,73 @@ func (r *Recorder) rotate(hour time.Time) error {
 	}
 	r.file, r.buf, r.hour = f, bufio.NewWriter(f), hour
 	return nil
+}
+
+func (r *Recorder) path() string {
+	if r.file == nil {
+		return ""
+	}
+	return r.file.Name()
+}
+
+// compressFinished gzips any uncompressed file left over from an earlier hour,
+// e.g. after a restart. The current hour's file is left alone.
+func (r *Recorder) compressFinished() {
+	current := time.Now().UTC().Truncate(time.Hour)
+	filepath.WalkDir(r.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ndjson") {
+			return nil
+		}
+		rel, _ := filepath.Rel(r.dir, path)
+		hour, err := time.Parse("2006/01/02/15", strings.TrimSuffix(filepath.ToSlash(rel), ".ndjson"))
+		if err != nil || !hour.Before(current) {
+			return nil
+		}
+		if err := gzipFile(path); err != nil {
+			log.Println("ERROR: recorder compress:", err)
+		}
+		return nil
+	})
+}
+
+// gzipFile compresses path to path+".gz" and removes path. If the .gz already
+// exists (the app restarted within an hour) the new data is appended to it as
+// another gzip member, which gzip readers treat as one stream. The result is
+// written to a temp file and renamed, so a crash never leaves a broken .gz.
+func gzipFile(path string) error {
+	gzPath := path + ".gz"
+	src, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	tmp, err := os.Create(gzPath + ".tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op after a successful rename
+	defer tmp.Close()
+	if old, err := os.Open(gzPath); err == nil {
+		_, err = io.Copy(tmp, old)
+		old.Close()
+		if err != nil {
+			return err
+		}
+	}
+	zw := gzip.NewWriter(tmp)
+	if _, err := io.Copy(zw, src); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), gzPath); err != nil {
+		return err
+	}
+	return os.Remove(path)
 }
 
 func (r *Recorder) closeFile() {
