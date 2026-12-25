@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, forwardRef } from 'react'
 import { createRoot } from 'react-dom/client';
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, useMap, useMapEvents } from 'react-leaflet'
 import { BsInfoLg, BsFillCircleFill, BsFillCloudSlashFill, BsFillExclamationTriangleFill } from 'react-icons/bs'
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -210,19 +210,37 @@ function RouteBadge({ route, color }) {
     return <span className="route-badge" style={{ background: color, color: textColorOn(color) }}>{route}</span>
 }
 
-function VehiclePopup({ route, destination, updated }) {
+const FOLLOW_PULSE_ICON = L.divIcon({ className: 'follow-pulse', iconSize: [64, 64] })
+
+// Keeps the map centered on a vehicle and rings it. Dragging the map stops it.
+function FollowVehicle({ position, onStop }) {
+    const map = useMap()
+    useMapEvents({ dragstart: onStop })
+
+    const [lat, lon] = position
+    useEffect(() => { map.panTo([lat, lon]) }, [map, lat, lon])
+
+    return <Marker position={position} icon={FOLLOW_PULSE_ICON} interactive={false} keyboard={false} zIndexOffset={1000} />
+}
+
+function VehiclePopup({ route, destination, updated, following, onToggleFollow }) {
     const info = ROUTE_INFO[route]
     let color = info?.color ?? '#000000'
     if (color.toLowerCase() === '#ffffff') color = '#000000'
 
     return (
-        <Popup>
+        // Leaflet's auto-pan would drag the map back on every redraw; FollowVehicle does the moving
+        <Popup autoPan={false} offset={[0, -24]}>
             <div className="vehicle-popup__header">
                 <RouteBadge route={route} color={color} />
                 <span className="vehicle-popup__name">{info?.name || 'Route ' + route}</span>
             </div>
             {destination ? <div>{destination}</div> : null}
             <div className="vehicle-popup__updated">Updated {updated}</div>
+            <div className="vehicle-popup__follow">
+                {following ? <span role="status">Following this vehicle</span> : null}
+                <button type="button" onClick={onToggleFollow}>{following ? 'Stop' : 'Follow'}</button>
+            </div>
         </Popup>
     )
 }
@@ -268,6 +286,7 @@ class App extends React.Component {
             lastUpdate: new Date(),
             now: new Date(),
             sse: null,
+            followId: null,
         }
         this.handleRouteChange = this.handleRouteChange.bind(this)
     }
@@ -275,6 +294,14 @@ class App extends React.Component {
     componentWillMount() {
         this.connectSSE();
         this.interval = setInterval(() => this.setState({ now: Date.now() }), 1000);
+    }
+
+    componentDidUpdate() {
+        // Stop following a vehicle that left the feed or was filtered out
+        const { followId } = this.state
+        if (followId !== null && !this.visibleVehicles().some(v => v.vid === followId)) {
+            this.setState({ followId: null })
+        }
     }
 
     componentWillUnmount() {
@@ -333,7 +360,7 @@ class App extends React.Component {
             .filter(r => r !== null)
     }
 
-    markerComponents() {
+    visibleVehicles() {
         let query = (_v) => true
         if (this.state.routes.length > 0) {
             const values = this.state.routes.map(r => r.value)
@@ -341,19 +368,38 @@ class App extends React.Component {
             console.log("query filter on routes: " + values)
         }
 
-        return this.state.vehicles
-            .filter(query)
+        return this.state.vehicles.filter(query)
+    }
+
+    markerComponents() {
+        return this.visibleVehicles()
             .map(v => {
                 const coords = [v.lat, v.lon].map(parseFloat)
                 const rotAng = parseInt(v.hdg, 10)
                 const relTime = timestampDisplay(v.tmstmp)
 
                 return (
-                  <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}>
-                    <VehiclePopup route={v.rt} destination={v.des} updated={relTime} />
+                  <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}
+                    zIndexOffset={this.state.followId === v.vid ? 900 : 0}
+                    eventHandlers={{
+                        popupopen: () => this.setState({ followId: v.vid }),
+                        popupclose: () => this.setState(({ followId }) => followId === v.vid ? { followId: null } : null),
+                    }}>
+                    <VehiclePopup route={v.rt} destination={v.des} updated={relTime}
+                        following={this.state.followId === v.vid}
+                        onToggleFollow={() => this.setState(({ followId }) => ({ followId: followId === v.vid ? null : v.vid }))} />
                   </Marker>
                 );
             })
+    }
+
+    followComponent() {
+        const vehicle = this.visibleVehicles().find(v => v.vid === this.state.followId)
+        if (!vehicle) return null
+        return <FollowVehicle
+            position={[vehicle.lat, vehicle.lon].map(parseFloat)}
+            onStop={() => this.setState({ followId: null })}
+        />
     }
 
     mapContainer() {
@@ -363,6 +409,7 @@ class App extends React.Component {
                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             {this.markerComponents()}
+            {this.followComponent()}
             {this.routeComponents()}
             <LocationMarker />
         </MapContainer>
