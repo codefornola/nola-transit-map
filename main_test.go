@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -26,4 +29,22 @@ func TestUnmarshalVehicleTimestamp(t *testing.T) {
 
 		require.Equal(t, tc.wantTimeStr, gotVehicle.Tmstmp.Format(time.RFC822))
 	}
+}
+
+func TestStripURLRemovesAPIKey(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	target := srv.URL + "/getvehicles?key=SECRET"
+	srv.Close() // so the request fails with a real *url.Error
+
+	_, err := http.Get(target)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "SECRET") // what we are protecting against
+
+	got := stripURL(err)
+	require.NotContains(t, got.Error(), "SECRET")
+	require.NotContains(t, got.Error(), "key=")
+	require.Contains(t, got.Error(), "connection refused")
+
+	plain := errors.New("plain")
+	require.Equal(t, plain, stripURL(plain))
 }
