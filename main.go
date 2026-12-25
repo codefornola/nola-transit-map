@@ -8,6 +8,7 @@ import (
 	"io/ioutil"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -241,13 +242,25 @@ func (s *Scraper) Start(vs chan []Vehicle) {
 	}
 }
 
+// stripURL removes the request URL from an error returned by http.Client.
+// The Bustime URL contains the API key, and these errors end up in the logs
+// and in the recorded poll lines.
+func stripURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return err
+}
+
 func (v *Scraper) fetch() (*BustimeData, error) {
 	key := v.config.Key
 	baseURL := v.config.BaseUrlRTA
 	url := fmt.Sprintf(cleverDevicesVehicleQueryFormatter, baseURL, key)
-	log.Println("Scraper URL:", url)
+	log.Println("Scraper URL:", baseURL) // not url: it contains the API key
 	resp, err := v.client.Get(url)
 	if err != nil {
+		err = stripURL(err)
 		log.Println("ERROR: Scraper response:", err)
 		return &BustimeData{}, err
 	}
