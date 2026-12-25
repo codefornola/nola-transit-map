@@ -233,8 +233,10 @@ function RouteSelectOption(props) {
     return (
         <SelectOption {...props}>
             <div className="route-select-option__wrapper">
-                <RouteBadge route={value} color={color} />
-                <img src={icon} alt=""/>
+                <div className="route-and-icon">
+                    <span style={{ color }}>{value}</span>
+                    <img src={icon} alt={name}/>
+                </div>
                 <span>{name}</span>
             </div>
         </SelectOption>
