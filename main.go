@@ -2,14 +2,16 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io/ioutil"
 	"log"
 	"net/http"
 	"os"
-	"time"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"google.golang.org/protobuf/proto"
@@ -56,6 +58,8 @@ var (
 		ReadBufferSize:  1024,
 		WriteBufferSize: 1024,
 	}
+
+	recordDir = flag.String("record-dir", "", "directory to append raw vehicle data to as hourly NDJSON files; recording is off if empty")
 
 	DEV = false
 )
@@ -148,6 +152,19 @@ type BustimeData struct {
 	Errors   []BusErr  `json:"error"`
 }
 
+// apiError returns the errors the Bustime API reported in an otherwise valid
+// response, or nil if there were none.
+func (d *BustimeData) apiError() error {
+	if len(d.Errors) == 0 {
+		return nil
+	}
+	msgs := make([]string, 0, len(d.Errors))
+	for _, e := range d.Errors {
+		msgs = append(msgs, fmt.Sprintf("rt %q: %s", e.Rt, e.Msg))
+	}
+	return errors.New(strings.Join(msgs, "; "))
+}
+
 type BustimeResponse struct {
 	Data BustimeData `json:"bustime-response"`
 }
@@ -163,9 +180,10 @@ type Scraper struct {
 	client *http.Client
 	client_jp *http.Client
 	config *Config
+	recorder *Recorder // nil when recording is off
 }
 
-func NewScraper() *Scraper {
+func NewScraper(recorder *Recorder) *Scraper {
 	api_key, ok := os.LookupEnv("CLEVER_DEVICES_KEY")
 	if !ok {
 		panic("Need to set environment variable CLEVER_DEVICES_KEY. Try `make run CLEVER_DEVICES_KEY=thekey`. Get key from Ben on slack")
@@ -200,16 +218,22 @@ func NewScraper() *Scraper {
 		client,
 		client_jp,
 		config,
+		recorder,
 	}
 }
 
 func (s *Scraper) Start(vs chan []Vehicle) {
 	for {
-		result := s.fetch()
+		result, err := s.fetch()
 		log.Printf("Found %d RTA vehicles\n", len(result.Vehicles))
+		if err == nil {
+			err = result.apiError()
+		}
+		s.recorder.Record("rta", time.Now(), result.Vehicles, err)
 
-		result_jp := s.fetch_jp()
+		result_jp, err := s.fetch_jp()
 		log.Printf("Found %d JP vehicles\n", len(result_jp.Vehicles))
+		s.recorder.Record("jp", time.Now(), result_jp.Vehicles, err)
 
 		vs <- append(result.Vehicles, result_jp.Vehicles...)
 
@@ -217,7 +241,7 @@ func (s *Scraper) Start(vs chan []Vehicle) {
 	}
 }
 
-func (v *Scraper) fetch() (*BustimeData) {
+func (v *Scraper) fetch() (*BustimeData, error) {
 	key := v.config.Key
 	baseURL := v.config.BaseUrlRTA
 	url := fmt.Sprintf(cleverDevicesVehicleQueryFormatter, baseURL, key)
@@ -225,7 +249,7 @@ func (v *Scraper) fetch() (*BustimeData) {
 	resp, err := v.client.Get(url)
 	if err != nil {
 		log.Println("ERROR: Scraper response:", err)
-		return &BustimeData{}
+		return &BustimeData{}, err
 	}
 	if resp.Body != nil {
 		defer resp.Body.Close()
@@ -233,26 +257,26 @@ func (v *Scraper) fetch() (*BustimeData) {
 	body, readErr := ioutil.ReadAll(resp.Body)
 	if readErr != nil {
 		log.Println("ERROR: Scraper response reader:", readErr)
-		return &BustimeData{}
+		return &BustimeData{}, readErr
 	}
 
 	result := &BustimeResponse{}
 	if err := json.Unmarshal(body, result); err != nil {
 		log.Printf("ERROR: JSON unmarshal failed: %v", err)
 		log.Printf("Response body (first 500 chars): %s", string(body)[:min(500, len(body))])
-		return &BustimeData{}
+		return &BustimeData{}, err
 	}
 
-	return &result.Data
+	return &result.Data, nil
 }
 
-func (v *Scraper) fetch_jp() (*BustimeData) {
+func (v *Scraper) fetch_jp() (*BustimeData, error) {
 	url := v.config.BaseUrlJP
 	log.Println("Scraper URL:", url)
 	resp, err := v.client_jp.Get(url)
 	if err != nil {
 		log.Printf("ERROR: while fetching jptransit data: %s [firewall blocking VPN address?]", err)
-		return &BustimeData{}
+		return &BustimeData{}, err
 	}
 	if resp.Body != nil {
 		defer resp.Body.Close()
@@ -260,14 +284,14 @@ func (v *Scraper) fetch_jp() (*BustimeData) {
 	body, err := ioutil.ReadAll(resp.Body)
 	if err != nil {
 		log.Println("ERROR: Scraper response reader:", err)
-		return &BustimeData{}
+		return &BustimeData{}, err
 	}
 
 	feed := gtfs.FeedMessage{}
 	err = proto.Unmarshal(body, &feed)
 	if err != nil {
 		log.Println("ERROR: Scraper response parsing:", err)
-		return &BustimeData{}
+		return &BustimeData{}, err
 	}
 
 	result := &BustimeData{}
@@ -292,7 +316,7 @@ func (v *Scraper) fetch_jp() (*BustimeData) {
 		result.Vehicles = append(result.Vehicles, v)
 	}
 
-	return result
+	return result, nil
 }
 
 func (v *Scraper) Close() {
@@ -306,12 +330,14 @@ type VehicleBroadcaster struct {
 	incoming  VehicleChannel
 	vehicles  []Vehicle
 	receivers map[VehicleChannel]bool
+	recorder  *Recorder
 }
 
-func NewVehicleBroadCaster() *VehicleBroadcaster {
+func NewVehicleBroadCaster(recorder *Recorder) *VehicleBroadcaster {
 	return &VehicleBroadcaster{
 		incoming:  make(VehicleChannel),
 		receivers: make(map[VehicleChannel]bool),
+		recorder:  recorder,
 	}
 }
 
@@ -324,7 +350,7 @@ func (b *VehicleBroadcaster) Unregister(c VehicleChannel) {
 }
 
 func (b *VehicleBroadcaster) Start() {
-	scraper := NewScraper()
+	scraper := NewScraper(b.recorder)
 	defer scraper.Close()
 	log.Println("Starting scraper")
 	go scraper.Start(b.incoming)
@@ -353,9 +379,9 @@ type Server struct {
 	broadcaster *VehicleBroadcaster
 }
 
-func NewServer() *Server {
+func NewServer(recorder *Recorder) *Server {
 	return &Server{
-		broadcaster: NewVehicleBroadCaster(),
+		broadcaster: NewVehicleBroadCaster(recorder),
 	}
 }
 
@@ -438,6 +464,19 @@ func main() {
 		log.Println("Set to DEV mode.")
 	}
 
-	server := NewServer()
+	flag.Parse()
+
+	var recorder *Recorder
+	if *recordDir != "" {
+		var err error
+		recorder, err = NewRecorder(*recordDir)
+		if err != nil {
+			log.Fatal("Could not start recorder: ", err)
+		}
+		defer recorder.Close()
+		log.Println("Recording raw vehicle data to", *recordDir)
+	}
+
+	server := NewServer(recorder)
 	server.Start()
 }
