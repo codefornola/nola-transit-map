@@ -126,24 +126,85 @@ button {
 }
 
 .Modal__content {
-    background: var(--secondary_darkest);
-    color: white;
-    min-height: 20%;
-    padding: 2rem;
-    border-radius: 10px;
-    max-width: 60%;
+    background: white;
+    color: var(--black);
+    box-sizing: border-box;
+    width: min(32rem, calc(100% - 2rem));
+    max-height: calc(100% - 4rem);
+    overflow-y: auto;
+    margin: 2rem auto;
+    padding: 1.5rem;
+    border-radius: 12px;
     box-shadow: 2px 2px 8px #0009;
-    margin-right: auto;
-    margin-left: auto;
-    margin-top: 10%;
+    line-height: 1.55;
+}
+
+.Modal__content h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.Modal__content a {
+    color: var(--primary);
 }
 
 .Modal__content--header {
-    text-align: center;
+    border-bottom: 1px solid #ddd;
+    margin-bottom: 1rem;
+    color: #555;
+}
+
+.Modal__content--header h2 {
+    color: var(--black);
 }
 
 .Modal__content--footer {
-    margin-top: 2rem;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.Modal__content--footer .btn {
+    --bs-btn-bg: var(--primary);
+    --bs-btn-border-color: var(--primary);
+    --bs-btn-hover-bg: var(--primary_darker);
+    --bs-btn-hover-border-color: var(--primary_darker);
+    --bs-btn-active-bg: var(--primary_darker);
+    --bs-btn-active-border-color: var(--primary_darker);
+}
+
+/* Leaflet sets its own font; use the same one as the rest of the page */
+.leaflet-container {
+    font-family: var(--bs-body-font-family);
+}
+
+.route-badge {
+    display: inline-block;
+    min-width: 2.75rem;
+    padding: 0.15rem 0.4rem;
+    border-radius: 6px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.leaflet-popup-content {
+    margin: 0.75rem 1rem;
+    font-size: 0.9rem;
+    line-height: 1.4;
+}
+
+.vehicle-popup__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    /* leave room for the close button */
+    margin: 0 0.75rem 0.35rem 0;
+    font-weight: 600;
+}
+
+.vehicle-popup__updated {
+    color: #555;
+    font-size: 0.8rem;
 }
 
 @media (min-width: 1400px) {
@@ -155,10 +216,6 @@ button {
 @media (max-width: 1100px) {
     .control-bar {
         min-width: 45vw;
-    }
-
-    .Modal__content {
-        max-width: 75%;
     }
 }
 
@@ -176,22 +233,12 @@ button {
         width: 100%;
     }
 
-    .route-select-option__wrapper .route-and-icon span {
-        font-size: 1.5rem;
-    }
-
     .control-bar__label-text {
         display: none;
     }
 
     .control-bar {
         min-width: 100vw;
-        font-size: 0.9rem;
-    }
-
-    .Modal__content {
-        max-width: 90%;
-        margin-top: 15%;
         font-size: 0.9rem;
     }
 
@@ -203,18 +250,9 @@ button {
 
 .route-select-option__wrapper {
     display: grid;
-    grid-template-columns: min-content auto;
+    grid-template-columns: 3.25rem 20px 1fr;
     align-items: center;
-    gap: 1rem;
-}
-
-.route-select-option__wrapper .route-and-icon {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: 'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
-    font-size: 1.8rem;
+    gap: 0.75rem;
 }
 
 .route-select-option__wrapper img {

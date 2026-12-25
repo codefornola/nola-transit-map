@@ -196,16 +196,45 @@ const selectAnimatedComponents = makeAnimated()
 
 const { Option: SelectOption } = SelectComponents
 
+// Black or white text, whichever is easier to read on the route's color
+function textColorOn(background) {
+    const [r, g, b] = [1, 3, 5].map(i => {
+        const c = parseInt(background.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance > 0.179 ? '#000000' : '#ffffff'
+}
+
+function RouteBadge({ route, color }) {
+    return <span className="route-badge" style={{ background: color, color: textColorOn(color) }}>{route}</span>
+}
+
+function VehiclePopup({ route, destination, updated }) {
+    const info = ROUTE_INFO[route]
+    let color = info?.color ?? '#000000'
+    if (color.toLowerCase() === '#ffffff') color = '#000000'
+
+    return (
+        <Popup>
+            <div className="vehicle-popup__header">
+                <RouteBadge route={route} color={color} />
+                <span className="vehicle-popup__name">{info?.name || 'Route ' + route}</span>
+            </div>
+            {destination ? <div>{destination}</div> : null}
+            <div className="vehicle-popup__updated">Updated {updated}</div>
+        </Popup>
+    )
+}
+
 // custom React Select option - add icons and route colors to route options
 function RouteSelectOption(props) {
     const { data: { value, name, icon, color } } = props
     return (
         <SelectOption {...props}>
             <div className="route-select-option__wrapper">
-                <div className="route-and-icon">
-                    <span style={{ color }}>{value}</span>
-                    <img src={icon} alt={name}/>
-                </div>
+                <RouteBadge route={value} color={color} />
+                <img src={icon} alt=""/>
                 <span>{name}</span>
             </div>
         </SelectOption>
@@ -319,10 +348,7 @@ class App extends React.Component {
 
                 return (
                   <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}>
-                    <Popup>
-                        {v.rt}{v.des ? ' - ' + v.des : ''}
-                        <br/>{relTime}
-                    </Popup>
+                    <VehiclePopup route={v.rt} destination={v.des} updated={relTime} />
                   </Marker>
                 );
             })
@@ -422,16 +448,14 @@ class App extends React.Component {
                 {this.mapContainer()}
                 <CustomModal
                     title='NOLA Transit Map'
-                    subtitle={['Created by ', <a href="https://codeforneworleans.org/"> Code For New Orleans</a>]}
+                    subtitle={<>Created by <a href="https://codeforneworleans.org/">Code For New Orleans</a></>}
                     buttonText={[<BsInfoLg />, 'About this project']}
                     content={
-                        [
-                            'When the RTA switched to the new LePass app, all of the realtime data stopped working. Relying on public transportation in New Orleans without this data is extremely challenging. We made this map as a stop gap until realtime starts working again.',
-
-                            <br></br>,<br></br>, 'If you find a problem, or have a feature request, consider ', <a href="https://github.com/codefornola/nola-transit-map/issues">filing an issue here.</a>,
-                            ' You can also join us on slack in the #civic-hacking channel of the ', <a href="https://join.slack.com/t/nola/shared_invite/zt-4882ja82-iGm2yO6KCxsi2aGJ9vnsUQ">Nola Devs slack.</a>,
-                            ' Take a look at ', <a href="https://github.com/codefornola/nola-transit-map">the README on GitHub</a>, ' to learn more about how it works.'
-                        ]
+                        <>
+                            <p>When the RTA switched to the new LePass app, all of the realtime data stopped working. Relying on public transportation in New Orleans without this data is extremely challenging. We made this map as a stop gap until realtime starts working again.</p>
+                            <p>If you find a problem, or have a feature request, consider <a href="https://github.com/codefornola/nola-transit-map/issues">filing an issue here</a>. You can also join us on slack in the #civic-hacking channel of the <a href="https://join.slack.com/t/nola/shared_invite/zt-4882ja82-iGm2yO6KCxsi2aGJ9vnsUQ">Nola Devs slack</a>.</p>
+                            <p>Take a look at <a href="https://github.com/codefornola/nola-transit-map">the README on GitHub</a> to learn more about how it works.</p>
+                        </>
                     }
                 />
             </main>
