@@ -217,7 +217,12 @@ function timestampDisplay(timestamp) {
     if (relativeTimestamp < 60000) { return 'less than a minute ago'; }
     const minutes = Math.round(relativeTimestamp / 60000);
     if (minutes === 1) { return '1 minute ago'}
-    return minutes + ' minutes ago';
+    if (minutes < 60) { return minutes + ' minutes ago'; }
+    // Past an hour the exact figure isn't useful, so only say roughly how old it is
+    const hours = Math.floor(relativeTimestamp / 3600000);
+    if (hours <= 1) { return 'over an hour ago'; }
+    if (hours < 24) { return 'over ' + hours + ' hours ago'; }
+    return 'over a day ago';
 }
 
 
