@@ -2,10 +2,13 @@ package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,11 +17,29 @@ import (
 
 func readLines(t *testing.T, path string) []map[string]any {
 	t.Helper()
+	var out []map[string]any
+	for _, p := range []string{path + ".gz", path} { // finished hours are gzipped
+		out = append(out, readFile(t, p)...)
+	}
+	return out
+}
+
+func readFile(t *testing.T, path string) []map[string]any {
+	t.Helper()
 	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
 	require.NoError(t, err)
 	defer f.Close()
+	var in io.Reader = f
+	if strings.HasSuffix(path, ".gz") {
+		zr, err := gzip.NewReader(f)
+		require.NoError(t, err)
+		in = zr
+	}
 	var out []map[string]any
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(in)
 	for sc.Scan() {
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(sc.Bytes(), &m))
@@ -59,6 +80,11 @@ func TestRecorderWritesObsAndPollToHourlyFiles(t *testing.T) {
 
 	second := readLines(t, filepath.Join(dir, "2026/12/25/15.ndjson"))
 	require.Len(t, second, 2)
+
+	// The finished hour is gzipped, the current one is not.
+	require.FileExists(t, filepath.Join(dir, "2026/12/25/14.ndjson.gz"))
+	require.NoFileExists(t, filepath.Join(dir, "2026/12/25/14.ndjson"))
+	require.FileExists(t, filepath.Join(dir, "2026/12/25/15.ndjson"))
 }
 
 func TestRecorderAppendsAcrossRestarts(t *testing.T) {
@@ -70,6 +96,15 @@ func TestRecorderAppendsAcrossRestarts(t *testing.T) {
 		r.Record("rta", at, nil, nil)
 		r.Close()
 	}
+	// The second start gzips the first run's file, then appends a new one.
+	require.FileExists(t, filepath.Join(dir, "2026/12/25/14.ndjson.gz"))
+	require.Len(t, readLines(t, filepath.Join(dir, "2026/12/25/14.ndjson")), 2)
+
+	// A third start appends a second gzip member; it must still read as one stream.
+	r, err := NewRecorder(dir)
+	require.NoError(t, err)
+	r.Close()
+	require.NoFileExists(t, filepath.Join(dir, "2026/12/25/14.ndjson"))
 	require.Len(t, readLines(t, filepath.Join(dir, "2026/12/25/14.ndjson")), 2)
 }
 
