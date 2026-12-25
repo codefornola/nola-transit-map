@@ -13,16 +13,16 @@ function CustomModal(props) {
             <button onClick={handleShow} className="about-button">{props.buttonText}</button>
             {show ? (
             <div className="Modal">
-                <aside className="Modal__content">
+                <aside className="Modal__content" role="dialog" aria-modal="true" aria-labelledby="modal-title">
                     <div className="Modal__content--header">
-                        <h2>{props.title}</h2>
+                        <h2 id="modal-title">{props.title}</h2>
                         <p>{props.subtitle}</p>
                     </div>
-                        <p>
-                            {props.content}
-                        </p>
+                    <div>
+                        {props.content}
+                    </div>
                     <div className="Modal__content--footer">
-                        <Button onClick={handleClose}>
+                        <Button onClick={handleClose} autoFocus>
                         Close
                         </Button>
                     </div>

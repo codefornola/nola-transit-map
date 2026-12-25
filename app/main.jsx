@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, forwardRef } from 'react'
 import { createRoot } from 'react-dom/client';
-import { MapContainer, TileLayer, Marker, Popup, GeoJSON } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, GeoJSON, useMap, useMapEvents } from 'react-leaflet'
 import { BsInfoLg, BsFillCircleFill, BsFillCloudSlashFill, BsFillExclamationTriangleFill } from 'react-icons/bs'
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -196,6 +196,55 @@ const selectAnimatedComponents = makeAnimated()
 
 const { Option: SelectOption } = SelectComponents
 
+// Black or white text, whichever is easier to read on the route's color
+function textColorOn(background) {
+    const [r, g, b] = [1, 3, 5].map(i => {
+        const c = parseInt(background.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance > 0.179 ? '#000000' : '#ffffff'
+}
+
+function RouteBadge({ route, color }) {
+    return <span className="route-badge" style={{ background: color, color: textColorOn(color) }}>{route}</span>
+}
+
+const FOLLOW_PULSE_ICON = L.divIcon({ className: 'follow-pulse', iconSize: [64, 64] })
+
+// Keeps the map centered on a vehicle and rings it. Dragging the map stops it.
+function FollowVehicle({ position, onStop }) {
+    const map = useMap()
+    useMapEvents({ dragstart: onStop })
+
+    const [lat, lon] = position
+    useEffect(() => { map.panTo([lat, lon]) }, [map, lat, lon])
+
+    return <Marker position={position} icon={FOLLOW_PULSE_ICON} interactive={false} keyboard={false} zIndexOffset={1000} />
+}
+
+function VehiclePopup({ route, destination, updated, following, onToggleFollow }) {
+    const info = ROUTE_INFO[route]
+    let color = info?.color ?? '#000000'
+    if (color.toLowerCase() === '#ffffff') color = '#000000'
+
+    return (
+        // Leaflet's auto-pan would drag the map back on every redraw; FollowVehicle does the moving
+        <Popup autoPan={false} offset={[0, -24]}>
+            <div className="vehicle-popup__header">
+                <RouteBadge route={route} color={color} />
+                <span className="vehicle-popup__name">{info?.name || 'Route ' + route}</span>
+            </div>
+            {destination ? <div>{destination}</div> : null}
+            <div className="vehicle-popup__updated">Updated {updated}</div>
+            <div className="vehicle-popup__follow">
+                {following ? <span role="status">Following this vehicle</span> : null}
+                <button type="button" onClick={onToggleFollow}>{following ? 'Stop' : 'Follow'}</button>
+            </div>
+        </Popup>
+    )
+}
+
 // custom React Select option - add icons and route colors to route options
 function RouteSelectOption(props) {
     const { data: { value, name, icon, color } } = props
@@ -217,7 +266,12 @@ function timestampDisplay(timestamp) {
     if (relativeTimestamp < 60000) { return 'less than a minute ago'; }
     const minutes = Math.round(relativeTimestamp / 60000);
     if (minutes === 1) { return '1 minute ago'}
-    return minutes + ' minutes ago';
+    if (minutes < 60) { return minutes + ' minutes ago'; }
+    // Past an hour the exact figure isn't useful, so only say roughly how old it is
+    const hours = Math.floor(relativeTimestamp / 3600000);
+    if (hours <= 1) { return 'over an hour ago'; }
+    if (hours < 24) { return 'over ' + hours + ' hours ago'; }
+    return 'over a day ago';
 }
 
 
@@ -232,6 +286,7 @@ class App extends React.Component {
             lastUpdate: new Date(),
             now: new Date(),
             sse: null,
+            followId: null,
         }
         this.handleRouteChange = this.handleRouteChange.bind(this)
     }
@@ -239,6 +294,14 @@ class App extends React.Component {
     componentWillMount() {
         this.connectSSE();
         this.interval = setInterval(() => this.setState({ now: Date.now() }), 1000);
+    }
+
+    componentDidUpdate() {
+        // Stop following a vehicle that left the feed or was filtered out
+        const { followId } = this.state
+        if (followId !== null && !this.visibleVehicles().some(v => v.vid === followId)) {
+            this.setState({ followId: null })
+        }
     }
 
     componentWillUnmount() {
@@ -297,7 +360,7 @@ class App extends React.Component {
             .filter(r => r !== null)
     }
 
-    markerComponents() {
+    visibleVehicles() {
         let query = (_v) => true
         if (this.state.routes.length > 0) {
             const values = this.state.routes.map(r => r.value)
@@ -305,22 +368,38 @@ class App extends React.Component {
             console.log("query filter on routes: " + values)
         }
 
-        return this.state.vehicles
-            .filter(query)
+        return this.state.vehicles.filter(query)
+    }
+
+    markerComponents() {
+        return this.visibleVehicles()
             .map(v => {
                 const coords = [v.lat, v.lon].map(parseFloat)
                 const rotAng = parseInt(v.hdg, 10)
                 const relTime = timestampDisplay(v.tmstmp)
 
                 return (
-                  <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}>
-                    <Popup>
-                        {v.rt}{v.des ? ' - ' + v.des : ''}
-                        <br/>{relTime}
-                    </Popup>
+                  <Marker key={v.vid} position={coords} icon={getVehicleIcon(v.rt, rotAng)}
+                    zIndexOffset={this.state.followId === v.vid ? 900 : 0}
+                    eventHandlers={{
+                        popupopen: () => this.setState({ followId: v.vid }),
+                        popupclose: () => this.setState(({ followId }) => followId === v.vid ? { followId: null } : null),
+                    }}>
+                    <VehiclePopup route={v.rt} destination={v.des} updated={relTime}
+                        following={this.state.followId === v.vid}
+                        onToggleFollow={() => this.setState(({ followId }) => ({ followId: followId === v.vid ? null : v.vid }))} />
                   </Marker>
                 );
             })
+    }
+
+    followComponent() {
+        const vehicle = this.visibleVehicles().find(v => v.vid === this.state.followId)
+        if (!vehicle) return null
+        return <FollowVehicle
+            position={[vehicle.lat, vehicle.lon].map(parseFloat)}
+            onStop={() => this.setState({ followId: null })}
+        />
     }
 
     mapContainer() {
@@ -330,6 +409,7 @@ class App extends React.Component {
                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             {this.markerComponents()}
+            {this.followComponent()}
             {this.routeComponents()}
             <LocationMarker />
         </MapContainer>
@@ -417,16 +497,14 @@ class App extends React.Component {
                 {this.mapContainer()}
                 <CustomModal
                     title='NOLA Transit Map'
-                    subtitle={['Created by ', <a href="https://codeforneworleans.org/"> Code For New Orleans</a>]}
+                    subtitle={<>Created by <a href="https://codeforneworleans.org/">Code For New Orleans</a></>}
                     buttonText={[<BsInfoLg />, 'About this project']}
                     content={
-                        [
-                            'When the RTA switched to the new LePass app, all of the realtime data stopped working. Relying on public transportation in New Orleans without this data is extremely challenging. We made this map as a stop gap until realtime starts working again.',
-
-                            <br></br>,<br></br>, 'If you find a problem, or have a feature request, consider ', <a href="https://github.com/codefornola/nola-transit-map/issues">filing an issue here.</a>,
-                            ' You can also join us on slack in the #civic-hacking channel of the ', <a href="https://join.slack.com/t/nola/shared_invite/zt-4882ja82-iGm2yO6KCxsi2aGJ9vnsUQ">Nola Devs slack.</a>,
-                            ' Take a look at ', <a href="https://github.com/codefornola/nola-transit-map">the README on GitHub</a>, ' to learn more about how it works.'
-                        ]
+                        <>
+                            <p>When the RTA switched to the new LePass app, all of the realtime data stopped working. Relying on public transportation in New Orleans without this data is extremely challenging. We made this map as a stop gap until realtime starts working again.</p>
+                            <p>If you find a problem, or have a feature request, consider <a href="https://github.com/codefornola/nola-transit-map/issues">filing an issue here</a>. You can also join us on slack in the #civic-hacking channel of the <a href="https://join.slack.com/t/nola/shared_invite/zt-4882ja82-iGm2yO6KCxsi2aGJ9vnsUQ">Nola Devs slack</a>.</p>
+                            <p>Take a look at <a href="https://github.com/codefornola/nola-transit-map">the README on GitHub</a> to learn more about how it works.</p>
+                        </>
                     }
                 />
             </main>
