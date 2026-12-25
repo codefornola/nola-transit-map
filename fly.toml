@@ -10,6 +10,10 @@ processes = []
 [env]
   PORT = "8080"
 
+[mounts]
+  source = "recordings"
+  destination = "/data"
+
 [experimental]
   allowed_public_ports = []
   auto_rollback = true
