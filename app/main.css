@@ -292,6 +292,15 @@ button {
     .control-bar {
         min-width: 100vw;
         font-size: 0.9rem;
+
+        /* iOS 26+ blurs the top of Home Screen web apps unless a solid,
+           full-width fixed bar sits there */
+        position: fixed;
+        top: 0;
+        left: 0;
+        border-radius: 0;
+        filter: none;
+        box-shadow: 0 0.2rem 0.5rem #00000077;
     }
 
     .about-button {
