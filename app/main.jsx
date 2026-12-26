@@ -61,6 +61,21 @@ const ROUTE_INFO = VALID_ROUTES
 
 const VEHICLE_ICON_CACHE = {};
 
+function getContrastTextColor(hexColor) {
+  const hex = hexColor.replace('#', '');
+  const fullHex = hex.length === 3
+    ? hex.split('').map(c => c + c).join('')
+    : hex;
+
+  const r = parseInt(fullHex.substring(0, 2), 16);
+  const g = parseInt(fullHex.substring(2, 4), 16);
+  const b = parseInt(fullHex.substring(4, 6), 16);
+
+  // Higher threshold (195) ensures only very light colors switch to dark text
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+  return brightness > 195 ? '#111111' : '#ffffff';
+}
+
 function getVehicleIcon(routeId, heading = 0) {
   let color = ROUTE_INFO[routeId]?.color ?? '#000000';
   if (color.toLowerCase() === '#ffffff') color = '#000000';
@@ -80,11 +95,11 @@ function getVehicleIcon(routeId, heading = 0) {
     svg.setAttribute('height', size);
     svg.setAttribute('style', 'overflow: visible;');
 
-    // 1. Rotating teardrop group (white outer border + colored fill so it merges seamlessly)
+    // 1. Rotating teardrop group pivoted on the true circle center (50, 52)
     const g = document.createElementNS(ns, 'g');
-    g.setAttribute('transform', 'rotate(' + rot + ' 50 50)');
+    g.setAttribute('transform', 'rotate(' + rot + ' 50 52)');
 
-    // Outer white border silhouette (circle + pointed beak)
+    // Crisp white outer border (center: 50, 52 | radius: 30)
     const outerPin = document.createElementNS(ns, 'path');
     outerPin.setAttribute('d', 'M 50 4 L 74 34 A 30 30 0 1 1 26 34 Z');
     outerPin.setAttribute('fill', '#ffffff');
@@ -93,7 +108,7 @@ function getVehicleIcon(routeId, heading = 0) {
     outerPin.setAttribute('stroke-linejoin', 'round');
     g.appendChild(outerPin);
 
-    // Inner colored teardrop fill
+    // Inner colored teardrop fill (center: 50, 52 | radius: 26)
     const innerPin = document.createElementNS(ns, 'path');
     innerPin.setAttribute('d', 'M 50 10 L 70 36 A 26 26 0 1 1 30 36 Z');
     innerPin.setAttribute('fill', color);
@@ -104,16 +119,20 @@ function getVehicleIcon(routeId, heading = 0) {
 
     svg.appendChild(g);
 
-    // 2. Stationary upright route number text
+    // 2. Stationary upright route number text centered at (50, 52)
+    const textColor = getContrastTextColor(color);
     const text = document.createElementNS(ns, 'text');
     text.setAttribute('x', '50');
-    text.setAttribute('y', '51');
-    text.setAttribute('fill', '#ffffff');
+    text.setAttribute('y', '52');
+    text.setAttribute('fill', textColor);
     text.setAttribute('font-family', 'sans-serif');
     text.setAttribute('font-size', fontSize);
     text.setAttribute('font-weight', '700');
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('dominant-baseline', 'central');
+    if (textColor === '#ffffff') {
+      text.setAttribute('style', 'text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);');
+    }
     text.textContent = label;
     svg.appendChild(text);
 
@@ -121,7 +140,7 @@ function getVehicleIcon(routeId, heading = 0) {
       html: svg.outerHTML,
       className: 'vehicle-chevron-icon',
       iconSize: [size, size],
-      iconAnchor: [size / 2, size / 2],
+      iconAnchor: [size / 2, Math.round(size * 0.52)],
     });
   }
 
