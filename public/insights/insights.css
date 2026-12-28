@@ -1,0 +1,43 @@
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --muted: #52514e;
+  --grid: #e1e0d9; --series: #2a78d6; --empty: #f0efec; --critical: #d03b3b;
+  --ramp-low: #cde2fb; --ramp-high: #0d366b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #fff; --muted: #c3c2b7;
+    --grid: #2c2c2a; --series: #3987e5; --empty: #262624;
+    --ramp-low: #0d366b; --ramp-high: #cde2fb;
+  }
+}
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 12px 48px; }
+h1 { font-size: 1.5rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 2px; }
+a { color: var(--series); }
+p { margin: 4px 0 10px; }
+.muted { color: var(--muted); font-size: .875rem; }
+section, .tile, .alert { background: var(--surface); border: 1px solid var(--grid); border-radius: 10px; }
+section { padding: 14px 12px; margin: 14px 0; }
+.alert { border-left: 5px solid var(--critical); padding: 10px 12px; margin: 14px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { padding: 10px 12px; }
+.tile b { display: block; font-size: 1.7rem; font-weight: 600; }
+.tile span { color: var(--muted); font-size: .8rem; }
+.readout { font-size: .875rem; font-weight: 600; }
+svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; }
+svg text { fill: var(--muted); font-size: 11px; }
+table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.heat { table-layout: fixed; }
+.heat th { font-weight: 400; color: var(--muted); text-align: left; padding: 0; }
+.heat thead th:first-child, .heat tbody th { width: 40px; }
+.heat thead th { font-size: .7rem; white-space: nowrap; }
+.heat td { height: 16px; padding: 0; border: 1px solid var(--surface); background: var(--empty); }
+.heat td.on { background: color-mix(in oklab, var(--ramp-high) var(--v), var(--ramp-low)); }
+.heat td:hover, .heat td.picked { outline: 2px solid var(--ink); outline-offset: -1px; }
+.bars th { font-weight: 400; text-align: left; white-space: nowrap; width: 1%; padding: 2px 8px 2px 0; }
+.bars td { padding: 2px 0; }
+.bars td:last-child { width: 1%; white-space: nowrap; text-align: right; padding-left: 8px; }
+.bar { height: 10px; background: var(--series); border-radius: 0 4px 4px 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
