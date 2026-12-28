@@ -51,9 +51,7 @@
   }
 
   function header(d) {
-    const days = (Date.parse(d.to) - Date.parse(d.from)) / 864e5
-    $('range').textContent = `${when(d.from)} to ${when(d.to)}, New Orleans time.` +
-      (days < 14 ? ` Only ${days.toFixed(1)} days, so don't read these as typical yet.` : '')
+    $('range').textContent = `${when(d.from)} to ${when(d.to)}, New Orleans time.`
     const peak = d.series.reduce((a, b) => (b.vehicles > a.vehicles ? b : a))
     $('stats').append(...[
       [count(d.miles), 'miles driven and sailed by RTA on its routes'],
@@ -61,13 +59,6 @@
       [Math.round(peak.vehicles), `out at once at the busiest, ${fmt(peak.t, { weekday: 'long', hour: 'numeric', minute: '2-digit' })}`],
       [`${(d.readings / 1e6).toFixed(1)}M`, 'position reports recorded'],
     ].map(([n, label]) => el('div', {}, el('b', {}, String(n)), el('span', {}, label))))
-
-    for (const [key, name] of [['rta', 'RTA'], ['jp', 'JP Transit']]) {
-      const f = d.feeds[key]
-      if (!f || f.ok / f.polls >= 0.9) continue
-      $('alerts').append(el('div', { class: 'alert', role: 'note' }, el('strong', {}, `${name} data is missing. `),
-        `${count(f.polls - f.ok)} of ${count(f.polls)} requests failed in this period, so those vehicles were not on the map then.`))
-    }
   }
 
   // Slowest is brightest: the slow blocks are what the map is about.
@@ -88,8 +79,8 @@
     const all = lines.flat()
     const whole = [Math.min(...all.map(p => p[0])), Math.max(...all.map(p => p[0])),
       Math.min(...all.map(p => p[1])), Math.max(...all.map(p => p[1]))]
-    const views = { city: [29.905, 30.030, -90.140, -90.015], whole }
-    let view = 'city'
+    const views = { close: [29.905, 30.030, -90.140, -90.015], metro: whole }
+    let view = 'close'
 
     const draw = () => {
       const [s, n, w, e] = views[view]
@@ -113,7 +104,7 @@
         svg.append(el('path', { d: dots, stroke: color, 'stroke-width': size, 'stroke-linecap': 'round' }))
       })
       for (const [name, lat, lon] of PLACES) {
-        if (lat < s || lat > n || lon < w || lon > e || (W < 500 && view === 'whole' && !['French Quarter', 'Airport', 'New Orleans East'].includes(name))) continue
+        if (lat < s || lat > n || lon < w || lon > e || (W < 500 && view === 'metro' && !['French Quarter', 'Airport', 'New Orleans East'].includes(name))) continue
         svg.append(el('text', { x: x(lon), y: y(lat), class: 'place', 'text-anchor': 'middle' }, name))
       }
       const ring = el('circle', { r: size / 2 + 4, fill: 'none', stroke: '#fff', 'stroke-width': 2, visibility: 'hidden' })
@@ -131,7 +122,7 @@
       })
       box.replaceChildren(svg)
     }
-    choose($('views'), [['city', 'Central city'], ['whole', 'Whole area']], view, v => {
+    choose($('views'), [['close', 'Close-up'], ['metro', 'Whole metro']], view, v => {
       view = v
       $('map-readout').textContent = '\u00a0'
       draw()
@@ -277,7 +268,8 @@
     })))
     for (const [key, name] of [['rta', 'RTA'], ['jp', 'JP Transit']]) {
       const f = d.feeds[key]
-      if (f) $('feeds').append(el('p', { class: 'readout' }, `${name}: ${pct(f.ok / f.polls)} of ${count(f.polls)} requests succeeded.`))
+      if (!f) continue
+      $('feeds').append(el('p', { class: 'muted' }, `${name}: ${pct(f.ok / f.polls)} of ${count(f.polls)} requests succeeded.`))
     }
   }
 

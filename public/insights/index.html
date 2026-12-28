@@ -19,8 +19,6 @@
 </header>
 <noscript><p class="wrap">This page needs JavaScript.</p></noscript>
 <main class="wrap" id="content" hidden>
-  <div id="alerts"></div>
-
   <section class="night">
     <h2>Where it crawls</h2>
     <p class="muted">Average speed of RTA buses and streetcars on each block, stops and red lights included. Tap the map for a number.</p>
@@ -32,7 +30,7 @@
 
   <section>
     <h2>Route report card</h2>
-    <p class="muted"><b>Every</b> is the typical daytime (6am–8pm) time between one vehicle and the next in the same direction. <b>10%: 25+</b> means one gap in ten was 25 minutes or more. <b>Delayed</b> is how often RTA's own system flags the route; it is not minutes late.</p>
+    <p class="muted"><b>Every</b> is the typical daytime (6am–8pm) time between one vehicle and the next in the same direction. <b>10%: 25+</b> means one gap in ten was 25 minutes or more. <b>Delayed</b> is how often RTA's system flags the route.</p>
     <div class="buttons" id="sorts" role="group" aria-label="Sort routes by"></div>
     <ol id="cards" class="cards"></ol>
   </section>
@@ -58,15 +56,15 @@
 
   <section>
     <h2>Can you trust the dots?</h2>
-    <p class="muted">How old a position is when it reaches us. RTA rounds report times down to the minute, so these read up to 60 seconds older than they really are.</p>
+    <p class="muted">How old a position is when it reaches us.</p>
     <div id="ages"></div>
     <div id="feeds"></div>
   </section>
 
   <details>
     <summary>How these numbers are made</summary>
-    <p>This is a snapshot of recorded data, not live. Speeds, miles and gaps come from how far each RTA vehicle reports it has travelled along its route. Speeds leave out the ends of each route, where vehicles wait, and any standstill over five minutes.</p>
-    <p>Gaps are measured where each route's most used path is a quarter, half and three quarters done. They are not scheduled frequencies, and detours or missing reports can stretch them.</p>
+    <p>Speeds, miles and gaps come from how far each RTA vehicle reports it has travelled along its route. Speeds leave out the ends of each route, where vehicles wait, and any standstill over five minutes.</p>
+    <p>Gaps are measured where each route's most used path is a quarter, half and three quarters done.</p>
     <p>“On a route” leaves out unassigned vehicles and the PO and PI codes the map also hides. JP Transit is not in the route figures.</p>
     <p><a href="data.json">Raw summary (JSON)</a></p>
   </details>
