@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b1b2e">
+<title>How New Orleans moves · NOLA Transit Map</title>
+<link rel="stylesheet" href="insights.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow"><a href="/">← Live map</a></p>
+    <h1>How New Orleans moves</h1>
+    <p id="range">Loading…</p>
+    <div id="stats" class="stats"></div>
+  </div>
+</header>
+<noscript><p class="wrap">This page needs JavaScript.</p></noscript>
+<main class="wrap" id="content" hidden>
+  <section class="night">
+    <h2>Where it crawls</h2>
+    <p class="muted">Average speed of RTA buses and streetcars on each block, stops and red lights included. Tap the map for a number.</p>
+    <div class="buttons" id="views" role="group" aria-label="Map area"></div>
+    <p id="map-readout" class="readout" aria-live="polite">&nbsp;</p>
+    <div id="map"></div>
+    <ul id="legend" class="legend"></ul>
+  </section>
+
+  <section>
+    <h2>Route report card</h2>
+    <p class="muted"><b>Every</b> is the typical daytime (6am–8pm) time between one vehicle and the next in the same direction. <b>10%: 25+</b> means one gap in ten was 25 minutes or more. <b>Delayed</b> is how often RTA's system flags the route.</p>
+    <div class="buttons" id="sorts" role="group" aria-label="Sort routes by"></div>
+    <ol id="cards" class="cards"></ol>
+  </section>
+
+  <section>
+    <h2>Vehicles on a route</h2>
+    <p class="muted">30-minute averages.</p>
+    <div id="series"></div>
+  </section>
+
+  <section>
+    <h2>Speed through the day</h2>
+    <p class="muted">Average RTA speed by hour, stops included.</p>
+    <div id="speed"></div>
+  </section>
+
+  <section>
+    <h2>The daily rhythm</h2>
+    <p class="muted">Average vehicles out, by route and hour. A stronger color means more. Tap a square.</p>
+    <p id="heat-readout" class="readout" aria-live="polite">&nbsp;</p>
+    <div id="heat"></div>
+  </section>
+
+  <section>
+    <h2>Can you trust the dots?</h2>
+    <p class="muted">How old a position is when it reaches us.</p>
+    <div id="ages"></div>
+    <div id="feeds"></div>
+  </section>
+
+  <details>
+    <summary>How these numbers are made</summary>
+    <p>Speeds, miles and gaps come from how far each RTA vehicle reports it has travelled along its route. Speeds leave out the ends of each route, where vehicles wait, and any standstill over five minutes.</p>
+    <p>Gaps are measured where each route's most used path is a quarter, half and three quarters done.</p>
+    <p>“On a route” leaves out unassigned vehicles and the PO and PI codes the map also hides. JP Transit is not in the route figures.</p>
+    <p><a href="data.json">Raw summary (JSON)</a></p>
+  </details>
+</main>
+<script src="insights.js"></script>
+</body>
+</html>
