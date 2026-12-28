@@ -44,3 +44,43 @@ func TestRouteLess(t *testing.T) {
 		}
 	}
 }
+
+// drive feeds one vehicle along a straight street, one reading every 10s.
+func drive(m *movement, vid string, start time.Time) {
+	for i := 0; i <= 40; i++ {
+		m.observe(vid, position{
+			at: start.Add(time.Duration(i) * 10 * time.Second), rt: "9", pid: 1,
+			pdist: i * 300, lat: 29.95, lon: -90.10 + float64(i)*0.00095, // about 300 ft
+		})
+	}
+}
+
+func TestMovement(t *testing.T) {
+	var m movement
+	start := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	drive(&m, "a", start)
+	drive(&m, "b", start.Add(12*time.Minute))
+
+	s := m.speeds(time.UTC, nil)
+	if got := s.routes["9"].mph(); got < 20 || got > 21 {
+		t.Errorf("mph = %v, want 300 ft per 10 s", got)
+	}
+	if s.miles < 4.5 || s.miles > 4.6 {
+		t.Errorf("miles = %v", s.miles)
+	}
+	gaps := m.gaps(time.UTC)["9"]
+	if len(gaps) != 3 || gaps[0] != 12 || gaps[2] != 12 {
+		t.Errorf("gaps = %v, want 12 minutes at each of three points", gaps)
+	}
+}
+
+func TestStoppedTimeCounts(t *testing.T) {
+	var m movement
+	at := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	for i, pdist := range []int{1000, 1000, 1000, 1300} {
+		m.observe("a", position{at: at.Add(time.Duration(i) * 10 * time.Second), rt: "9", pid: 1, pdist: pdist})
+	}
+	if len(m.moves) != 1 || m.moves[0].to.at.Sub(m.moves[0].from.at) != 30*time.Second {
+		t.Errorf("moves = %+v, want one lasting 30s", m.moves)
+	}
+}

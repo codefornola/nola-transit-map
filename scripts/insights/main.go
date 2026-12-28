@@ -2,6 +2,9 @@
 // small JSON file read by the dashboard in public/insights/.
 //
 //	go run ./scripts/insights <recordings dir> > public/insights/data.json
+//
+// Run it from the repository root: route names and lines come from
+// data/routes.json.
 package main
 
 import (
@@ -38,6 +41,11 @@ type record struct {
 	OK        bool      `json:"ok"`
 	Rt        string    `json:"rt"`
 	Tmstmp    time.Time `json:"tmstmp"`
+	Vid       string    `json:"vid"`
+	Pid       int       `json:"pid"`
+	Pdist     int       `json:"pdist"`
+	Lat       float64   `json:"lat,string"`
+	Lon       float64   `json:"lon,string"`
 	Dly       bool      `json:"dly"`
 }
 
@@ -55,6 +63,11 @@ type route struct {
 	Route   string     `json:"route"`
 	Hours   []*float64 `json:"hours"`   // average vehicles by local hour; null = no data
 	Delayed *float64   `json:"delayed"` // share of readings flagged delayed
+	Name    string     `json:"name,omitempty"`
+	Color   string     `json:"color,omitempty"`
+	Speed   *float64   `json:"mph"`   // average, including stops
+	Gap     *float64   `json:"gap"`   // median daytime minutes between vehicles
+	LongGap *float64   `json:"gap90"` // one gap in ten is longer than this
 }
 
 type summary struct {
@@ -66,6 +79,12 @@ type summary struct {
 	AgeStep  int              `json:"age_step"`
 	Ages     []int            `json:"ages"`
 	Readings int              `json:"readings"`
+	Vehicles int              `json:"vehicles"` // different vehicles seen on a route
+	Miles    int              `json:"miles"`
+	Speeds   []*float64       `json:"hour_mph"` // by local hour
+	Cells    [][3]float64     `json:"cells"`    // lat, lon, mph
+	Streets  [][]int          `json:"streets"`  // see streets()
+	Grid     float64          `json:"street_grid"`
 }
 
 type aggregator struct {
@@ -77,6 +96,9 @@ type aggregator struct {
 	routeHours     map[string]*[24]int
 	routeReadings  map[string]int
 	routeDelayed   map[string]int
+	vehicles       map[string]bool
+	movement       movement
+	info           map[string]routeInfo
 }
 
 func newAggregator(loc *time.Location) *aggregator {
@@ -88,6 +110,7 @@ func newAggregator(loc *time.Location) *aggregator {
 		routeHours:     map[string]*[24]int{},
 		routeReadings:  map[string]int{},
 		routeDelayed:   map[string]int{},
+		vehicles:       map[string]bool{},
 	}
 }
 
@@ -139,6 +162,10 @@ func (a *aggregator) add(r io.Reader) error {
 			if notInService[rec.Rt] {
 				continue
 			}
+			a.vehicles[rec.Vid] = true
+			if rec.Pid > 0 {
+				a.movement.observe(rec.Vid, position{at, rec.Rt, rec.Pid, rec.Pdist, rec.Lat, rec.Lon})
+			}
 			a.bucketVehicles[slot]++
 			if a.routeHours[rec.Rt] == nil {
 				a.routeHours[rec.Rt] = &[24]int{}
@@ -165,8 +192,30 @@ func (a *aggregator) summary() summary {
 	}
 	sort.Slice(out.Series, func(i, j int) bool { return out.Series[i].T.Before(out.Series[j].T) })
 
+	ferries := map[string]bool{}
+	for name, i := range a.info {
+		ferries[name] = i.Ferry
+	}
+	speeds := a.movement.speeds(a.loc, ferries)
+	gaps := a.movement.gaps(a.loc)
+	out.Vehicles, out.Miles, out.Cells = len(a.vehicles), int(speeds.miles), speeds.cells
+	out.Speeds = make([]*float64, 24)
+	for h, t := range speeds.hours {
+		if t.seconds > 0 {
+			out.Speeds[h] = round(t.mph(), 1)
+		}
+	}
+	var names []string
+
 	for name, counts := range a.routeHours {
-		r := route{Route: name, Hours: make([]*float64, 24)}
+		names = append(names, name)
+		r := route{Route: name, Name: a.info[name].Name, Color: a.info[name].Color, Hours: make([]*float64, 24)}
+		if t := speeds.routes[name]; t != nil && t.seconds >= minCellTime {
+			r.Speed = round(t.mph(), 1)
+		}
+		if g := gaps[name]; len(g) >= minGaps {
+			r.Gap, r.LongGap = round(quantile(g, .5), 1), round(quantile(g, .9), 1)
+		}
 		for h, n := range counts {
 			if a.hourPolls[h] > 0 {
 				r.Hours[h] = round(float64(n)/float64(a.hourPolls[h]), 2)
@@ -177,6 +226,8 @@ func (a *aggregator) summary() summary {
 		}
 		out.Routes = append(out.Routes, r)
 	}
+	sort.Slice(names, func(i, j int) bool { return routeLess(names[i], names[j]) })
+	out.Streets, out.Grid = streets(a.info, names), streetGrid
 	// Numeric order, so 8 comes before 11 and 114A after 105.
 	sort.Slice(out.Routes, func(i, j int) bool { return routeLess(out.Routes[i].Route, out.Routes[j].Route) })
 	return out
@@ -204,6 +255,9 @@ func main() {
 		log.Fatal(err)
 	}
 	a := newAggregator(loc)
+	if a.info, err = loadRoutes("data/routes.json"); err != nil {
+		log.Fatal(err)
+	}
 	err = filepath.WalkDir(os.Args[1], func(path string, d fs.DirEntry, err error) error {
 		// Matches .ndjson, .ndjson.gz and the .gz.N copies made when pulling.
 		if err != nil || d.IsDir() || !strings.Contains(d.Name(), ".ndjson") || strings.HasSuffix(path, ".tmp") {
